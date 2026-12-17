@@ -1,0 +1,101 @@
+{
+  "server": {
+    "port": 3001,
+    "timezone": "Europe/Madrid",
+    "n8nWebhookUrl": "http://localhost:5678/webhook/eixo-ai-gate/v1/infer"
+  },
+  "gateway": {
+    "defaultFreePoolModel": "eixo-lite-8b",
+    "urgentBypassModel": "eixo-private-70b",
+    "defaultCoursePowerWatts": 420
+  },
+  "models": {
+    "claude-sonnet-external": {
+      "label": "Claude Sonnet (Referencia Externa)",
+      "provider": "anthropic",
+      "endpoint": "https://api.anthropic.com/v1/messages",
+      "upstreamModel": "claude-3-7-sonnet-20250219",
+      "apiKeyEnv": "ANTHROPIC_API_KEY",
+      "estimatedWatts": 480,
+      "avgLatencyMs": 1180,
+      "costPer1kTokensEur": 0.009,
+      "privacy": "external-cloud"
+    },
+    "eixo-private-70b": {
+      "label": "Eixo-Private-70B (API Propia RGPD)",
+      "provider": "eixo-onprem",
+      "endpoint": "http://localhost:11434/v1/chat/completions",
+      "upstreamModel": "llama3.1:70b",
+      "apiKeyEnv": "",
+      "estimatedWatts": 310,
+      "avgLatencyMs": 635,
+      "costPer1kTokensEur": 0.0004,
+      "privacy": "on-premise-rgpd"
+    },
+    "eixo-course-gen-v3": {
+      "label": "Eixo-Course-Gen-V3 (Valle Nocturno)",
+      "provider": "eixo-onprem",
+      "endpoint": "http://localhost:11434/v1/chat/completions",
+      "upstreamModel": "qwen2.5:32b",
+      "apiKeyEnv": "",
+      "estimatedWatts": 420,
+      "avgLatencyMs": 980,
+      "costPer1kTokensEur": 0.0007,
+      "privacy": "on-premise-batch"
+    },
+    "eixo-coder-32b": {
+      "label": "Eixo-Coder-32B (Desarrollo)",
+      "provider": "eixo-onprem",
+      "endpoint": "http://localhost:11434/v1/chat/completions",
+      "upstreamModel": "qwen2.5-coder:32b",
+      "apiKeyEnv": "",
+      "estimatedWatts": 380,
+      "avgLatencyMs": 740,
+      "costPer1kTokensEur": 0.0005,
+      "privacy": "on-premise-dev"
+    },
+    "eixo-lite-8b": {
+      "label": "Eixo-Lite-8B-Quantized (Pool Sobrante)",
+      "provider": "eixo-onprem",
+      "endpoint": "http://localhost:11434/v1/chat/completions",
+      "upstreamModel": "llama3.1:8b-instruct-q4_K_M",
+      "apiKeyEnv": "",
+      "estimatedWatts": 245,
+      "avgLatencyMs": 215,
+      "costPer1kTokensEur": 0.0001,
+      "privacy": "on-premise-surplus"
+    }
+  },
+  "smartPlugs": [
+    {
+      "id": "plug-gpu-01",
+      "name": "Enchufe Nodo Inferencia #01",
+      "device": "Shelly Plus Plug S · 16A",
+      "linkedCategory": "informes",
+      "endpoint": "http://192.168.1.51/rpc/Switch.GetStatus?id=0",
+      "baseIdleWatts": 18,
+      "activeWatts": 312,
+      "eurPerKwh": 0.21
+    },
+    {
+      "id": "plug-gpu-02",
+      "name": "Enchufe Clúster Cursos #02",
+      "device": "Shelly Plus Plug S · 16A",
+      "linkedCategory": "cursos",
+      "endpoint": "http://192.168.1.52/rpc/Switch.GetStatus?id=0",
+      "baseIdleWatts": 22,
+      "activeWatts": 420,
+      "eurPerKwh": 0.14
+    },
+    {
+      "id": "plug-dev-03",
+      "name": "Enchufe Estación Dev #03",
+      "device": "TP-Link Tapo P110",
+      "linkedCategory": "desarrollo",
+      "endpoint": "http://192.168.1.53/meter",
+      "baseIdleWatts": 15,
+      "activeWatts": 245,
+      "eurPerKwh": 0.21
+    }
+  ]
+}

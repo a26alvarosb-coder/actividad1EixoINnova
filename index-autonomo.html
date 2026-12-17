@@ -1,0 +1,999 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Eixo AI-Gate — Gobernanza y Planificación de Recursos de IA | EixoInnova</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              'eixo-blue': { DEFAULT: '#0b548d', dark: '#094475' },
+              'eixo-green': { DEFAULT: '#89bd24', dark: '#6f9a1d' },
+              'eixo-gray-light': '#f4f6f9',
+              'eixo-gray-text': '#4a5568',
+              'eixo-dark': '#1a202c',
+            },
+            fontFamily: {
+              sans: ['Inter', 'system-ui', 'sans-serif'],
+              mono: ['"JetBrains Mono"', 'monospace'],
+            },
+            backgroundImage: {
+              'eixo-grid': 'linear-gradient(to right, rgba(11,84,141,0.06) 1px, transparent 1px), linear-gradient(to bottom, rgba(11,84,141,0.06) 1px, transparent 1px)',
+            },
+            backgroundSize: {
+              'eixo-grid': '44px 44px',
+            },
+          },
+        },
+      };
+    </script>
+    <style>
+      .eixo-grid-mask {
+        mask-image: radial-gradient(ellipse 85% 75% at 50% 45%, #000 55%, transparent 100%);
+        -webkit-mask-image: radial-gradient(ellipse 85% 75% at 50% 45%, #000 55%, transparent 100%);
+      }
+      html { scroll-behavior: smooth; }
+    </style>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  </head>
+  <body class="bg-white text-eixo-dark antialiased selection:bg-eixo-green/30 selection:text-eixo-dark">
+    <div id="root"></div>
+
+    <script type="text/babel">
+      const { useState, useEffect, useMemo, useRef, useCallback } = React;
+
+      const DAYS_OF_WEEK = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+
+      const INITIAL_SCHEDULES = [
+        {
+          id: 'win-01',
+          title: 'Producción de Cursos IA',
+          category: 'cursos',
+          days: ['Lun', 'Mar', 'Mié', 'Jue', 'Vie'],
+          startHour: 22,
+          endHour: 6,
+          model: 'eixo-course-gen-v3',
+          endpoint: '/api/v1/gateway/courses',
+          powerWatts: 420,
+          kwhPerTask: 1.85,
+          description: 'Generación asíncrona de temarios, guiones y evaluaciones en horario valle eléctrico.',
+        },
+        {
+          id: 'win-02',
+          title: 'Informes y Actas Internas',
+          category: 'informes',
+          days: ['Lun', 'Mar', 'Mié', 'Jue', 'Vie'],
+          startHour: 9,
+          endHour: 13,
+          model: 'eixo-private-llm-70b',
+          endpoint: '/api/v1/gateway/internal-docs',
+          powerWatts: 310,
+          kwhPerTask: 0.42,
+          description: 'API privada on-premise para Mónica y dirección. Sustituye Claude externo con aislamiento RGPD.',
+        },
+        {
+          id: 'win-03',
+          title: 'Desarrollo & Refactoring',
+          category: 'desarrollo',
+          days: ['Mar', 'Jue'],
+          startHour: 15,
+          endHour: 19,
+          model: 'eixo-coder-32b',
+          endpoint: '/api/v1/gateway/dev-assist',
+          powerWatts: 380,
+          kwhPerTask: 0.95,
+          description: 'Asistencia de arquitectura, tests y revisión de código en días dedicados.',
+        },
+        {
+          id: 'win-04',
+          title: 'Pool Libre (Sobrante Dinámico)',
+          category: 'sobrante',
+          days: ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'],
+          startHour: 13,
+          endHour: 15,
+          model: 'eixo-router-auto',
+          endpoint: '/api/v1/gateway/free-pool',
+          powerWatts: 190,
+          kwhPerTask: 0.28,
+          description: 'Capacidad no reservada abierta bajo demanda con cuota adaptativa.',
+        },
+      ];
+
+      const SMART_PLUGS = [
+        {
+          id: 'plug-gpu-01',
+          name: 'Enchufe Nodo Inferencia #01',
+          device: 'Servidor Local Dual-GPU (Informes/Actas)',
+          currentWatts: 312,
+          dailyKwh: 2.48,
+          linkedTask: 'Informes y Actas Internas',
+          costTodayEur: 0.52,
+          status: 'online',
+        },
+        {
+          id: 'plug-gpu-02',
+          name: 'Enchufe Clúster Cursos #02',
+          device: 'Nodo Batch Nocturno (Generación Cursos)',
+          currentWatts: 18,
+          dailyKwh: 6.90,
+          linkedTask: 'Producción de Cursos IA',
+          costTodayEur: 0.96,
+          status: 'standby',
+        },
+        {
+          id: 'plug-dev-03',
+          name: 'Enchufe Estación Dev #03',
+          device: 'Workstation Code & Benchmarks',
+          currentWatts: 245,
+          dailyKwh: 1.75,
+          linkedTask: 'Desarrollo & Refactoring',
+          costTodayEur: 0.33,
+          status: 'online',
+        },
+      ];
+
+      const MODEL_BENCHMARKS = [
+        {
+          taskType: 'Actas e Informes Confidenciales',
+          recommendedModel: 'Eixo-Private-70B (API Propia)',
+          qualityScore: 96,
+          whPerRequest: 4.2,
+          savingsPct: 68,
+        },
+        {
+          taskType: 'Generación Estructurada de Cursos',
+          recommendedModel: 'Eixo-CourseGen-v3',
+          qualityScore: 94,
+          whPerRequest: 11.5,
+          savingsPct: 54,
+        },
+        {
+          taskType: 'Generación de Código y Tests',
+          recommendedModel: 'Eixo-Coder-32B-Instruct',
+          qualityScore: 95,
+          whPerRequest: 3.8,
+          savingsPct: 61,
+        },
+        {
+          taskType: 'Consultas Rápidas / Pool Libre',
+          recommendedModel: 'Eixo-Lite-8B-Quantized',
+          qualityScore: 88,
+          whPerRequest: 0.9,
+          savingsPct: 82,
+        },
+      ];
+
+      const INITIAL_COURSE_BOOKINGS = [
+        {
+          id: 'bk-101',
+          creator: 'Laura Méndez',
+          courseTitle: 'Automatización Industrial con PLC',
+          day: 'Lunes',
+          slot: '2 horas (08:00 - 10:00)',
+          estimatedWh: 840,
+          status: 'Confirmada',
+        },
+        {
+          id: 'bk-102',
+          creator: 'Carlos Vázquez',
+          courseTitle: 'Ciberseguridad para Pymes',
+          day: 'Miércoles',
+          slot: '2 horas (18:00 - 20:00)',
+          estimatedWh: 840,
+          status: 'Confirmada',
+        },
+      ];
+
+      function EixoIcon({ className = "h-9 w-9" }) {
+        return (
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" className={className} fill="none" aria-hidden="true">
+            <path d="M12 10H52L92 64L52 118H12L52 64L12 10Z" fill="#0b548d"/>
+            <path d="M98 10H126L92 56L78 37L98 10Z" fill="#89bd24"/>
+            <path d="M92 72L126 118H98L78 91L92 72Z" fill="#89bd24"/>
+          </svg>
+        );
+      }
+
+      function EixoFullLogo({ dark = false, className = "h-20 w-auto" }) {
+        return (
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 210" className={className} fill="none" role="img" aria-label="Logo EixoInnova">
+            <path d="M88 22H126L164 80L126 138H88L126 80L88 22Z" fill={dark ? "#ffffff" : "#0b548d"}/>
+            <path d="M172 22H204L169 75L153 51L172 22Z" fill="#89bd24"/>
+            <path d="M169 85L204 138H172L153 109L169 85Z" fill="#89bd24"/>
+            <text x="140" y="185" textAnchor="middle" fontFamily="Inter, Arial, sans-serif" fontWeight="800" fontSize="38" letterSpacing="-1">
+              <tspan fill={dark ? "#ffffff" : "#0b548d"}>Eixo</tspan><tspan fill="#89bd24">Innova</tspan>
+            </text>
+          </svg>
+        );
+      }
+
+      function InteractiveGrid({ variant = 'green' }) {
+        const [trail, setTrail] = useState([]);
+        const handleMouseMove = useCallback((e) => {
+          const rect = e.currentTarget.getBoundingClientRect();
+          const x = Math.floor((e.clientX - rect.left) / 44) * 44;
+          const y = Math.floor((e.clientY - rect.top) / 44) * 44;
+          const id = `${x}-${y}-${Date.now()}-${Math.random()}`;
+          setTrail((prev) => [...prev.slice(-14), { id, x, y }]);
+        }, []);
+
+        useEffect(() => {
+          if (trail.length === 0) return;
+          const timer = setTimeout(() => setTrail((prev) => prev.slice(1)), 1200);
+          return () => clearTimeout(timer);
+        }, [trail]);
+
+        const cellColor = variant === 'green' ? 'rgba(137,189,36,0.35)' : 'rgba(11,84,141,0.22)';
+
+        return (
+          <div onMouseMove={handleMouseMove} className="absolute inset-0 overflow-hidden" aria-hidden="true">
+            <div className="absolute inset-0 bg-eixo-grid eixo-grid-mask pointer-events-none" />
+            <div className="absolute inset-0 pointer-events-none">
+              {trail.map((cell) => (
+                <span
+                  key={cell.id}
+                  style={{ left: cell.x, top: cell.y, width: 44, height: 44, backgroundColor: cellColor }}
+                  className="absolute transition-opacity duration-1000 ease-out"
+                />
+              ))}
+            </div>
+          </div>
+        );
+      }
+
+      function SectionTitle({ eyebrow, title, subtitle }) {
+        return (
+          <div className="mb-12 max-w-3xl">
+            {eyebrow && (
+              <div className="inline-flex items-center gap-2.5 mb-3">
+                <span className="w-2.5 h-2.5 bg-eixo-green inline-block shrink-0" />
+                <span className="font-mono text-xs font-semibold uppercase tracking-[0.2em] text-eixo-blue">
+                  {eyebrow}
+                </span>
+              </div>
+            )}
+            <h2 className="text-3xl md:text-4xl font-extrabold text-eixo-dark tracking-tight">{title}</h2>
+            {subtitle && <p className="mt-3 text-base md:text-lg text-eixo-gray-text leading-relaxed">{subtitle}</p>}
+          </div>
+        );
+      }
+
+      function isHourInWindow(hour, startHour, endHour) {
+        if (startHour < endHour) return hour >= startHour && hour < endHour;
+        return hour >= startHour || hour < endHour;
+      }
+
+      function App() {
+        const [schedules, setSchedules] = useState(INITIAL_SCHEDULES);
+        const [bookings, setBookings] = useState(INITIAL_COURSE_BOOKINGS);
+        const [emergencyBypass, setEmergencyBypass] = useState(false);
+        const [selectedDay, setSelectedDay] = useState('Lun');
+        const [simulatedHour, setSimulatedHour] = useState(10);
+        const [testTaskCategory, setTestTaskCategory] = useState('informes');
+        const [hoveredStep, setHoveredStep] = useState(null);
+
+        // Form nueva franja
+        const [newTitle, setNewTitle] = useState('');
+        const [newCategory, setNewCategory] = useState('cursos');
+        const [newStart, setNewStart] = useState(20);
+        const [newEnd, setNewEnd] = useState(23);
+        const [formMsg, setFormMsg] = useState('');
+
+        // Form reserva curso
+        const [creator, setCreator] = useState('');
+        const [courseTitle, setCourseTitle] = useState('');
+        const [bookDay, setBookDay] = useState('Lunes');
+        const [duration, setDuration] = useState('2 horas (08:00 - 10:00)');
+        const [gdprAccepted, setGdprAccepted] = useState(false);
+        const [errors, setErrors] = useState({});
+        const [submittedBooking, setSubmittedBooking] = useState(null);
+
+        const gatewayDecision = useMemo(() => {
+          if (emergencyBypass) {
+            return {
+              allowed: true,
+              code: '200 OK // PRIORITY_BYPASS',
+              reason: 'Prioridad urgente activa: se omite la restricción horaria del calendario y se asigna canal directo con registro de auditoría.',
+              activeWindow: {
+                model: 'eixo-private-llm-70b (Prioritario)',
+                endpoint: '/api/v1/gateway/urgent-lane',
+                powerWatts: 410,
+              },
+            };
+          }
+          const matchingWindows = schedules.filter(
+            (w) => w.days.includes(selectedDay) && isHourInWindow(simulatedHour, w.startHour, w.endHour)
+          );
+          const exactMatch = matchingWindows.find((w) => w.category === testTaskCategory);
+          if (exactMatch) {
+            return {
+              allowed: true,
+              code: '200 OK // WINDOW_OPEN',
+              reason: `Franja habilitada para "${exactMatch.title}" (${String(exactMatch.startHour).padStart(2, '0')}:00–${String(exactMatch.endHour).padStart(2, '0')}:00).`,
+              activeWindow: exactMatch,
+            };
+          }
+          const freePool = matchingWindows.find((w) => w.category === 'sobrante');
+          if (freePool) {
+            return {
+              allowed: true,
+              code: '200 OK // FREE_POOL_SURPLUS',
+              reason: 'No hay reserva exclusiva para esta tarea, pero la franja está abierta como Uso Libre del Sobrante.',
+              activeWindow: freePool,
+            };
+          }
+          const blockedByOther = matchingWindows[0];
+          return {
+            allowed: false,
+            code: '423 LOCKED // OUTSIDE_SCHEDULE_WINDOW',
+            reason: blockedByOther
+              ? `Acceso denegado: a las ${String(simulatedHour).padStart(2, '0')}:00 el recurso está reservado exclusivamente para "${blockedByOther.title}".`
+              : `Acceso denegado: no existe ninguna ventana de API abierta el ${selectedDay} a las ${String(simulatedHour).padStart(2, '0')}:00.`,
+            activeWindow: null,
+          };
+        }, [schedules, selectedDay, simulatedHour, testTaskCategory, emergencyBypass]);
+
+        const handleCreateWindow = (e) => {
+          e.preventDefault();
+          if (!newTitle.trim()) return;
+          setSchedules((prev) => [
+            ...prev,
+            {
+              id: `win-${Date.now()}`,
+              title: newTitle.trim(),
+              category: newCategory,
+              days: [selectedDay],
+              startHour: Number(newStart),
+              endHour: Number(newEnd),
+              model: newCategory === 'cursos' ? 'eixo-course-gen-v3' : 'eixo-private-llm-70b',
+              endpoint: `/api/v1/gateway/${newCategory}`,
+              powerWatts: newCategory === 'cursos' ? 420 : 290,
+              kwhPerTask: 0.65,
+              description: 'Franja personalizada añadida desde el planificador semanal AI-Gate.',
+            },
+          ]);
+          setNewTitle('');
+          setFormMsg('Franja añadida al calendario del gateway.');
+          setTimeout(() => setFormMsg(''), 3500);
+        };
+
+        const handleBookingSubmit = (e) => {
+          e.preventDefault();
+          const nextErrors = {};
+          if (!creator.trim()) nextErrors.creator = 'Indica tu nombre o departamento.';
+          if (!courseTitle.trim()) nextErrors.courseTitle = 'Escribe el título del curso.';
+          if (!gdprAccepted) nextErrors.gdpr = 'Acepta la política de gobernanza y privacidad.';
+          setErrors(nextErrors);
+          if (Object.keys(nextErrors).length > 0) return;
+
+          const hoursCount = duration.startsWith('1') ? 1 : duration.startsWith('4') ? 4 : duration.startsWith('3') ? 3 : 2;
+          const record = {
+            id: `bk-${Math.floor(100 + Math.random() * 900)}`,
+            creator: creator.trim(),
+            courseTitle: courseTitle.trim(),
+            day: bookDay,
+            slot: duration,
+            estimatedWh: hoursCount * 420,
+            status: 'Confirmada',
+          };
+          setBookings((prev) => [record, ...prev]);
+          setSubmittedBooking(record);
+          setCreator('');
+          setCourseTitle('');
+          setGdprAccepted(false);
+        };
+
+        const STEPS = [
+          {
+            num: '01',
+            title: 'Franjas horarias por tipo de tarea',
+            badge: 'PLANIFICACIÓN SEMANAL',
+            accent: 'border-t-eixo-green',
+            description: 'El calendario habilita ventanas exclusivas para cada carga: producción de cursos en horario nocturno valle, informes y actas por la mañana, y desarrollo en días concretos.',
+            detail: '22:00–06:00 Cursos · 09:00–13:00 Informes · Mar/Jue Dev',
+          },
+          {
+            num: '02',
+            title: 'Acceso a la IA por API según franja',
+            badge: 'GATEWAY ESTRICTO',
+            accent: 'border-t-eixo-blue',
+            description: 'La pasarela abre y cierra endpoints automáticamente según el reloj de planificación. Fuera de la franja asignada, las peticiones devuelven HTTP 423 (Ventana Cerrada).',
+            detail: 'Control automático de tokens/min y aislamiento de modelos',
+          },
+          {
+            num: '03',
+            title: 'Prioridad inmediata para lo urgente',
+            badge: 'BYPASS AUDITADO',
+            accent: 'border-t-eixo-green',
+            description: 'Ante una incidencia crítica o entrega urgente, el modo Bypass salta la cola planificada, abre el acceso al instante y registra motivo, usuario y consumo extra.',
+            detail: 'SLA inmediato con trazabilidad en base de datos',
+          },
+          {
+            num: '04',
+            title: 'Uso libre del sobrante',
+            badge: 'POOL EFICIENTE',
+            accent: 'border-t-eixo-blue',
+            description: 'Toda capacidad de cómputo o ventana horaria no reservada pasa automáticamente al Pool Libre para consultas rápidas sin desperdiciar infraestructura ociosa.',
+            detail: '0% capacidad muerta · Reparto dinámico de cuota',
+          },
+        ];
+
+        const CATEGORY_LABELS = {
+          cursos: { label: 'Producción Cursos', badge: 'bg-eixo-blue text-white' },
+          informes: { label: 'Informes y Actas (API Propia)', badge: 'bg-eixo-green text-eixo-dark' },
+          desarrollo: { label: 'Desarrollo & Código', badge: 'bg-eixo-blue/15 text-eixo-blue' },
+          sobrante: { label: 'Uso Libre Sobrante', badge: 'bg-eixo-gray-light text-eixo-dark' },
+        };
+
+        return (
+          <div className="min-h-screen flex flex-col bg-white text-eixo-dark">
+            <a href="#contenido-principal" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:bg-eixo-blue focus:text-white focus:px-4 focus:py-2 focus:rounded-lg">
+              Saltar al contenido
+            </a>
+
+            <header className="sticky top-0 z-40 bg-white/90 backdrop-blur border-b border-gray-100 shadow-sm">
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+                <a href="#" className="flex items-center gap-3">
+                  <EixoIcon className="h-9 w-9" />
+                  <div className="flex flex-col">
+                    <span className="text-xl font-extrabold tracking-tight leading-none">
+                      <span className="text-eixo-blue">Eixo</span>
+                      <span className="text-eixo-green-dark">Innova</span>
+                    </span>
+                    <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-eixo-gray-text mt-0.5">
+                      AI-GATE // GOBERNANZA
+                    </span>
+                  </div>
+                </a>
+
+                <nav className="hidden md:flex items-center gap-7 text-sm font-semibold text-eixo-gray-text">
+                  <a href="#flujo" className="hover:text-eixo-blue">El Eixo (4 Reglas)</a>
+                  <a href="#agenda" className="hover:text-eixo-blue">Agenda & API Gate</a>
+                  <a href="#extensiones" className="hover:text-eixo-blue">Energía & Modelos</a>
+                  <a href="#reservas" className="hover:text-eixo-blue">Cita Cursos</a>
+                </nav>
+
+                <button
+                  type="button"
+                  onClick={() => setEmergencyBypass((p) => !p)}
+                  className={`px-3.5 py-2 rounded-lg text-sm font-semibold transition-all ${
+                    emergencyBypass
+                      ? 'bg-eixo-green text-eixo-dark shadow-sm'
+                      : 'border-2 border-eixo-green text-eixo-dark hover:bg-eixo-green bg-white'
+                  }`}
+                >
+                  {emergencyBypass ? '⚡ Bypass Urgente ACTIVO' : 'Activar Prioridad Urgente'}
+                </button>
+              </div>
+            </header>
+
+            <main id="contenido-principal" className="flex-1">
+              {/* HERO */}
+              <section className="relative py-20 md:py-24 bg-white overflow-hidden border-b border-gray-100">
+                <InteractiveGrid variant="green" />
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+                    <div className="lg:col-span-7">
+                      <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full font-mono text-xs uppercase tracking-wider font-medium bg-white text-eixo-blue border border-eixo-blue/25">
+                        <span className="w-2 h-2 bg-eixo-green inline-block" />
+                        EIXO AI-GATE // GESTIÓN DE ACTIVOS IA
+                      </span>
+
+                      <h1 className="mt-5 text-4xl sm:text-5xl lg:text-6xl font-extrabold text-eixo-dark tracking-tight leading-[1.08]">
+                        La IA no es un grifo abierto: es un{' '}
+                        <span className="text-eixo-blue">activo planificado</span>.
+                      </h1>
+
+                      <p className="mt-5 text-lg text-eixo-gray-text leading-relaxed max-w-2xl">
+                        Organiza cuándo y cuánta capacidad de IA se habilita por tipo de tarea, cierra
+                        APIs fuera de horario, prioriza urgencias con trazabilidad y vincula cada
+                        ejecución al consumo eléctrico real.
+                      </p>
+
+                      <div className="mt-8 flex flex-wrap items-center gap-4">
+                        <a href="#agenda" className="px-6 py-3 rounded-lg bg-eixo-blue text-white hover:bg-eixo-blue-dark font-semibold text-base shadow-sm transition-colors">
+                          Abrir planificador y simulador API →
+                        </a>
+                        <a href="#reservas" className="px-6 py-3 rounded-lg bg-eixo-green text-eixo-dark hover:bg-eixo-green-dark font-semibold text-base shadow-sm transition-colors">
+                          Reservar cita para cursos
+                        </a>
+                      </div>
+                    </div>
+
+                    <div className="lg:col-span-5 bg-white/95 backdrop-blur rounded-2xl border border-gray-200/80 p-6 md:p-8 shadow-xl">
+                      <div className="flex items-center justify-between pb-5 border-b border-gray-100">
+                        <EixoFullLogo className="h-20 w-auto" />
+                        <div className="text-right font-mono text-xs">
+                          <span className="text-eixo-blue font-bold">● GATEWAY ACTIVO</span>
+                          <p className="text-eixo-gray-text mt-1">
+                            {emergencyBypass ? 'MODO: BYPASS URGENTE' : 'MODO: AGENDA ESTRICTA'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="mt-6 grid grid-cols-2 gap-4">
+                        <div className="bg-white rounded-xl border border-gray-100 p-5 shadow-sm">
+                          <div className="font-mono text-3xl font-bold text-eixo-blue">64%</div>
+                          <p className="mt-1 text-sm font-medium text-eixo-dark">Ahorro energético</p>
+                          <p className="mt-1 font-mono text-xs text-eixo-gray-text">Desplazamiento a valle</p>
+                        </div>
+                        <div className="bg-white rounded-xl border border-gray-100 p-5 shadow-sm">
+                          <div className="font-mono text-3xl font-bold text-eixo-blue">100%</div>
+                          <p className="mt-1 text-sm font-medium text-eixo-dark">Control RGPD actas</p>
+                          <p className="mt-1 font-mono text-xs text-eixo-gray-text">API propia Eixo-70B</p>
+                        </div>
+                      </div>
+
+                      <div className="mt-5 p-3.5 rounded-xl bg-eixo-gray-light text-xs text-eixo-dark">
+                        Sustituye llamadas dispersas a APIs externas por franjas auditadas y medición directa en vatios.
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              {/* 4 REGLAS DEL EIXO */}
+              <section id="flujo" className="py-20 md:py-24 bg-eixo-gray-light">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                  <SectionTitle
+                    eyebrow="ARQUITECTURA DEL EIXO"
+                    title="Cómo funciona la gobernanza de recursos de IA"
+                    subtitle="Dejamos de tratar la inteligencia artificial como un grifo abierto. Cuatro reglas conectadas ordenan qué modelo se usa, cuándo se abre su API y cuánta energía consume."
+                  />
+
+                  <div className="relative">
+                    <div className="hidden lg:block absolute top-7 left-6 right-6 h-1 bg-gradient-to-r from-eixo-blue via-eixo-blue to-eixo-green rounded-full" />
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 relative">
+                      {STEPS.map((step, index) => {
+                        const isDimmed = hoveredStep !== null && hoveredStep !== index;
+                        return (
+                          <div
+                            key={step.num}
+                            onMouseEnter={() => setHoveredStep(index)}
+                            onMouseLeave={() => setHoveredStep(null)}
+                            className={`flex flex-col transition-all duration-300 ${isDimmed ? 'opacity-40 scale-[0.97]' : 'opacity-100'}`}
+                          >
+                            <div className="flex items-center gap-3 mb-4">
+                              <div className={`w-14 h-14 rounded-full flex items-center justify-center font-mono text-base font-bold shadow-md border-4 border-eixo-gray-light z-10 ${index % 2 === 0 ? 'bg-eixo-blue text-white' : 'bg-eixo-green text-eixo-dark'}`}>
+                                {step.num}
+                              </div>
+                              <span className="font-mono text-xs uppercase tracking-wider text-eixo-blue font-semibold">
+                                {step.badge}
+                              </span>
+                            </div>
+
+                            <div className={`flex-1 bg-white rounded-2xl border border-gray-100 border-t-4 ${step.accent} p-6 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all flex flex-col justify-between`}>
+                              <div>
+                                <h3 className="text-xl font-bold text-eixo-dark tracking-tight mb-2.5">{step.title}</h3>
+                                <p className="text-sm text-eixo-gray-text leading-relaxed">{step.description}</p>
+                              </div>
+                              <div className="mt-5 pt-4 border-t border-gray-100">
+                                <p className="font-mono text-xs text-eixo-blue bg-eixo-gray-light px-3 py-2 rounded-lg">{step.detail}</p>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              {/* AGENDA & SIMULADOR API GATE */}
+              <section id="agenda" className="py-20 md:py-24 bg-white">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                  <SectionTitle
+                    eyebrow="AGENDA DE CÓMPUTO & API GATE"
+                    title="Planificador semanal y simulador de apertura de API"
+                    subtitle="Configura qué cargas de IA se ejecutan cada día y comprueba en tiempo real si la pasarela API concede o bloquea el acceso según el reloj."
+                  />
+
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+                    <div className="lg:col-span-7 bg-eixo-gray-light rounded-2xl p-6 border border-gray-200/70">
+                      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+                        <h3 className="text-lg font-bold text-eixo-dark">Ventanas Programadas ({selectedDay})</h3>
+                        <div className="flex flex-wrap gap-1.5">
+                          {DAYS_OF_WEEK.map((day) => (
+                            <button
+                              key={day}
+                              type="button"
+                              onClick={() => setSelectedDay(day)}
+                              className={`px-3 py-1.5 rounded-lg font-mono text-xs font-semibold transition-colors ${
+                                selectedDay === day ? 'bg-eixo-blue text-white' : 'bg-white text-eixo-gray-text hover:text-eixo-dark'
+                              }`}
+                            >
+                              {day}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="space-y-4">
+                        {schedules.map((win) => {
+                          const appliesToday = win.days.includes(selectedDay);
+                          const isOpenNow = appliesToday && isHourInWindow(simulatedHour, win.startHour, win.endHour);
+                          const catStyle = CATEGORY_LABELS[win.category] || CATEGORY_LABELS.sobrante;
+
+                          return (
+                            <div
+                              key={win.id}
+                              className={`bg-white rounded-xl p-5 border transition-all ${
+                                isOpenNow ? 'border-eixo-green ring-2 ring-eixo-green/30 shadow-md' : 'border-gray-100 shadow-sm opacity-90'
+                              }`}
+                            >
+                              <div className="flex flex-wrap items-start justify-between gap-3">
+                                <div>
+                                  <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                                    <span className={`px-2.5 py-0.5 rounded-md font-mono text-[11px] font-semibold ${catStyle.badge}`}>
+                                      {catStyle.label}
+                                    </span>
+                                    <span className="font-mono text-xs font-bold text-eixo-blue">
+                                      {String(win.startHour).padStart(2, '0')}:00 — {String(win.endHour).padStart(2, '0')}:00
+                                    </span>
+                                    {isOpenNow && (
+                                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-mono text-[11px] bg-white text-eixo-blue border border-eixo-blue/25">
+                                        <span className="w-1.5 h-1.5 bg-eixo-green inline-block" /> API ABIERTA AHORA
+                                      </span>
+                                    )}
+                                  </div>
+                                  <h4 className="text-base font-bold text-eixo-dark">{win.title}</h4>
+                                  <p className="text-sm text-eixo-gray-text mt-1">{win.description}</p>
+                                </div>
+
+                                <div className="text-right font-mono text-xs bg-eixo-gray-light px-3 py-2 rounded-lg shrink-0">
+                                  <div className="text-eixo-dark font-semibold">{win.model}</div>
+                                  <div className="text-eixo-blue mt-0.5">{win.powerWatts} W · {win.kwhPerTask} kWh</div>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      <form onSubmit={handleCreateWindow} className="mt-6 bg-white rounded-xl p-5 border border-gray-200/80">
+                        <h4 className="font-mono text-xs uppercase tracking-wider text-eixo-blue font-bold mb-3">
+                          + Añadir franja al {selectedDay}
+                        </h4>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                          <input
+                            type="text"
+                            value={newTitle}
+                            onChange={(e) => setNewTitle(e.target.value)}
+                            placeholder="Ej. Auditoría nocturna"
+                            className="px-3 py-2 text-sm rounded-lg border border-gray-200 focus:outline-none focus:border-eixo-blue"
+                          />
+                          <select
+                            value={newCategory}
+                            onChange={(e) => setNewCategory(e.target.value)}
+                            className="px-3 py-2 text-sm rounded-lg border border-gray-200 bg-white"
+                          >
+                            <option value="cursos">Cursos</option>
+                            <option value="informes">Informes / Actas</option>
+                            <option value="desarrollo">Desarrollo</option>
+                            <option value="sobrante">Pool Sobrante</option>
+                          </select>
+                          <div className="flex items-center gap-1.5">
+                            <input type="number" min="0" max="23" value={newStart} onChange={(e) => setNewStart(e.target.value)} className="w-full px-2.5 py-2 font-mono text-sm rounded-lg border border-gray-200" />
+                            <span className="font-mono text-xs">a</span>
+                            <input type="number" min="0" max="23" value={newEnd} onChange={(e) => setNewEnd(e.target.value)} className="w-full px-2.5 py-2 font-mono text-sm rounded-lg border border-gray-200" />
+                          </div>
+                          <button type="submit" className="px-4 py-2 rounded-lg bg-eixo-blue text-white hover:bg-eixo-blue-dark text-sm font-semibold">
+                            Programar
+                          </button>
+                        </div>
+                        {formMsg && <p className="mt-2 font-mono text-xs text-eixo-blue font-medium">✓ {formMsg}</p>}
+                      </form>
+                    </div>
+
+                    {/* Simulador Gateway API */}
+                    <div className="lg:col-span-5 bg-eixo-dark text-white rounded-2xl p-6 md:p-7 shadow-xl border border-white/10">
+                      <div className="flex items-center justify-between gap-2 pb-4 border-b border-white/10">
+                        <span className="font-mono text-xs uppercase tracking-[0.18em] text-eixo-green">
+                          SIMULADOR DE GATEWAY API
+                        </span>
+                        <span className="font-mono text-xs bg-white/10 px-2.5 py-1 rounded">
+                          {selectedDay} · {String(simulatedHour).padStart(2, '0')}:00h
+                        </span>
+                      </div>
+
+                      <div className="mt-5 space-y-5">
+                        <div>
+                          <div className="flex justify-between items-center mb-2">
+                            <label htmlFor="sim-hour" className="text-sm font-semibold text-gray-200">Hora simulada del sistema</label>
+                            <span className="font-mono text-base font-bold text-eixo-green">{String(simulatedHour).padStart(2, '0')}:00</span>
+                          </div>
+                          <input
+                            id="sim-hour"
+                            type="range"
+                            min="0"
+                            max="23"
+                            value={simulatedHour}
+                            onChange={(e) => setSimulatedHour(Number(e.target.value))}
+                            className="w-full accent-eixo-green cursor-pointer"
+                          />
+                        </div>
+
+                        <div>
+                          <label htmlFor="sim-task" className="block text-sm font-semibold text-gray-200 mb-2">
+                            Petición entrante (Tipo de tarea)
+                          </label>
+                          <select
+                            id="sim-task"
+                            value={testTaskCategory}
+                            onChange={(e) => setTestTaskCategory(e.target.value)}
+                            className="w-full bg-white/10 border border-white/15 rounded-lg px-3.5 py-2.5 text-sm text-white"
+                          >
+                            <option value="informes" className="text-eixo-dark">Generar Acta / Informe Interno (Mónica / Dirección)</option>
+                            <option value="cursos" className="text-eixo-dark">Producir Temario Completo de Curso IA</option>
+                            <option value="desarrollo" className="text-eixo-dark">Asistente de Código y Tests (Dev)</option>
+                          </select>
+                        </div>
+
+                        <div className={`rounded-xl p-5 border ${gatewayDecision.allowed ? 'bg-eixo-green/15 border-eixo-green/50' : 'bg-red-500/15 border-red-400/40'}`}>
+                          <div className={`font-mono text-xs font-bold tracking-wider mb-2 ${gatewayDecision.allowed ? 'text-eixo-green' : 'text-red-300'}`}>
+                            {gatewayDecision.code}
+                          </div>
+                          <p className="text-sm text-gray-100 leading-relaxed">{gatewayDecision.reason}</p>
+                          {gatewayDecision.activeWindow && (
+                            <div className="mt-4 pt-3 border-t border-white/10 font-mono text-xs space-y-1 text-gray-300">
+                              <div>MODELO ASIGNADO: {gatewayDecision.activeWindow.model}</div>
+                              <div>RUTA: {gatewayDecision.activeWindow.endpoint}</div>
+                              <div>POTENCIA ESTIMADA: {gatewayDecision.activeWindow.powerWatts} W</div>
+                            </div>
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => setEmergencyBypass((p) => !p)}
+                          className="w-full py-2.5 px-4 rounded-lg bg-eixo-green text-eixo-dark hover:bg-eixo-green-dark font-semibold text-sm transition-colors"
+                        >
+                          {emergencyBypass ? 'Desactivar Prioridad Urgente' : 'Forzar Bypass Urgente Ahora'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              {/* EXTENSIONES */}
+              <section id="extensiones" className="py-20 md:py-24 bg-eixo-gray-light">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                  <SectionTitle
+                    eyebrow="EXTENSIONES DE CONTROL & SOBERANÍA"
+                    title="Telemetría eléctrica, selección de modelo y API privada"
+                    subtitle="Saber exactamente qué cuesta cada tarea en vatios, qué modelo rinde mejor sin sobredimensionar y mantener los datos internos bajo nuestra propia API."
+                  />
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
+                    {SMART_PLUGS.map((plug) => (
+                      <div key={plug.id} className="bg-white rounded-2xl border border-gray-100 p-6 shadow-sm">
+                        <div className="flex items-center justify-between gap-2 mb-3">
+                          <span className="font-mono text-xs font-bold text-eixo-blue uppercase">{plug.id}</span>
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-mono text-xs bg-white text-eixo-blue border border-eixo-blue/25">
+                            <span className={`w-2 h-2 ${plug.status === 'online' ? 'bg-eixo-green' : 'bg-eixo-blue'} inline-block`} />
+                            {plug.status === 'online' ? 'EN CARGA' : 'STANDBY VALLE'}
+                          </span>
+                        </div>
+                        <h4 className="text-lg font-bold text-eixo-dark">{plug.name}</h4>
+                        <p className="text-xs text-eixo-gray-text mt-1">{plug.device}</p>
+                        <div className="mt-5 grid grid-cols-3 gap-2 bg-eixo-gray-light p-3.5 rounded-xl font-mono">
+                          <div>
+                            <div className="text-[11px] text-eixo-gray-text">POTENCIA</div>
+                            <div className="text-base font-bold text-eixo-dark">{plug.currentWatts}W</div>
+                          </div>
+                          <div>
+                            <div className="text-[11px] text-eixo-gray-text">HOY</div>
+                            <div className="text-base font-bold text-eixo-blue">{plug.dailyKwh} kWh</div>
+                          </div>
+                          <div>
+                            <div className="text-[11px] text-eixo-gray-text">COSTE</div>
+                            <div className="text-base font-bold text-eixo-dark">{plug.costTodayEur.toFixed(2)}€</div>
+                          </div>
+                        </div>
+                        <div className="mt-4 pt-3 border-t border-gray-100 text-xs text-eixo-gray-text">
+                          Tarea vinculada: <strong className="text-eixo-dark">{plug.linkedTask}</strong>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                    <div className="lg:col-span-8 bg-white rounded-2xl border border-gray-100 p-6 md:p-7 shadow-sm overflow-x-auto">
+                      <h3 className="text-xl font-bold text-eixo-dark mb-5">Benchmark: asignación del modelo óptimo por tarea</h3>
+                      <table className="w-full text-left border-collapse">
+                        <thead>
+                          <tr className="border-b border-gray-200 font-mono text-xs uppercase text-eixo-gray-text">
+                            <th className="py-3 pr-4">Tipo de Tarea</th>
+                            <th className="py-3 px-3">Modelo Asignado</th>
+                            <th className="py-3 px-3">Calidad</th>
+                            <th className="py-3 px-3">Consumo</th>
+                            <th className="py-3 pl-3">Ahorro</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-100 text-sm">
+                          {MODEL_BENCHMARKS.map((row) => (
+                            <tr key={row.taskType}>
+                              <td className="py-3.5 pr-4 font-semibold text-eixo-dark">{row.taskType}</td>
+                              <td className="py-3.5 px-3 font-mono text-xs text-eixo-blue font-semibold">{row.recommendedModel}</td>
+                              <td className="py-3.5 px-3 font-mono text-xs">{row.qualityScore}/100</td>
+                              <td className="py-3.5 px-3 font-mono text-xs text-eixo-gray-text">{row.whPerRequest} Wh/req</td>
+                              <td className="py-3.5 pl-3">
+                                <span className="inline-block bg-eixo-green text-eixo-dark font-mono text-xs font-bold px-2.5 py-0.5 rounded">
+                                  -{row.savingsPct}%
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div className="lg:col-span-4 bg-eixo-blue text-white rounded-2xl p-6 md:p-7 shadow-lg flex flex-col justify-between">
+                      <div>
+                        <span className="inline-block bg-white/10 px-3 py-1 rounded-full font-mono text-xs text-eixo-green mb-4">
+                          SOBERANÍA & RGPD
+                        </span>
+                        <h3 className="text-2xl font-extrabold tracking-tight">API propia para Informes y Actas</h3>
+                        <p className="mt-3 text-sm text-blue-100 leading-relaxed">
+                          Migración del flujo actual de Mónica y dirección desde Claude externo hacia nuestra propia API controlada (<code className="font-mono text-eixo-green">Eixo-Private-70B</code>).
+                        </p>
+                        <ul className="mt-5 space-y-2 text-sm">
+                          <li>✓ Cero fuga de actas confidenciales a terceros.</li>
+                          <li>✓ Ventana horaria dedicada (09:00–13:00).</li>
+                          <li>✓ Coste energético auditado por documento.</li>
+                        </ul>
+                      </div>
+                      <div className="mt-6 pt-4 border-t border-white/15 font-mono text-xs text-blue-100">
+                        ENDPOINT: POST /api/v1/internal/minutes
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              {/* RESERVA CITA CURSOS */}
+              <section id="reservas" className="py-20 md:py-24 bg-white">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                  <SectionTitle
+                    eyebrow="PLATAFORMA DE CURSOS // CITA PREVIA IA"
+                    title="Reserva de ventana para generación de cursos"
+                    subtitle="Para evitar saturar la infraestructura, cada autor reserva su franja antes de lanzar la IA. La API solo acepta sus peticiones durante la cita confirmada."
+                  />
+
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+                    <div className="lg:col-span-6 bg-eixo-gray-light rounded-2xl p-6 md:p-8 border border-gray-200/70">
+                      {submittedBooking ? (
+                        <div className="bg-white rounded-xl p-6 border border-eixo-green/50 text-center space-y-4">
+                          <h3 className="text-xl font-bold text-eixo-dark">✓ Cita de cómputo confirmada</h3>
+                          <p className="text-sm text-eixo-gray-text">
+                            Token temporal vinculado a <strong>{submittedBooking.creator}</strong> para el{' '}
+                            <strong>{submittedBooking.day}</strong> ({submittedBooking.slot}).
+                          </p>
+                          <div className="font-mono text-xs bg-eixo-gray-light p-3 rounded-lg text-eixo-blue">
+                            ID RESERVA: {submittedBooking.id} · PRESUPUESTO: {submittedBooking.estimatedWh} Wh
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setSubmittedBooking(null)}
+                            className="px-4 py-2 rounded-lg bg-eixo-blue text-white text-sm font-semibold"
+                          >
+                            Reservar otra franja
+                          </button>
+                        </div>
+                      ) : (
+                        <form onSubmit={handleBookingSubmit} className="space-y-4">
+                          <div>
+                            <label className="block text-sm font-semibold text-eixo-dark mb-1">Autor / Docente responsable</label>
+                            <input
+                              type="text"
+                              value={creator}
+                              onChange={(e) => setCreator(e.target.value)}
+                              placeholder="Ej. Ana García (Área Técnica)"
+                              className="w-full px-4 py-2.5 rounded-lg border border-gray-200 text-sm bg-white"
+                            />
+                            {errors.creator && <p className="mt-1 text-xs text-red-700">{errors.creator}</p>}
+                          </div>
+                          <div>
+                            <label className="block text-sm font-semibold text-eixo-dark mb-1">Título del curso a generar</label>
+                            <input
+                              type="text"
+                              value={courseTitle}
+                              onChange={(e) => setCourseTitle(e.target.value)}
+                              placeholder="Ej. Eficiencia Energética en Industria 4.0"
+                              className="w-full px-4 py-2.5 rounded-lg border border-gray-200 text-sm bg-white"
+                            />
+                            {errors.courseTitle && <p className="mt-1 text-xs text-red-700">{errors.courseTitle}</p>}
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                              <label className="block text-sm font-semibold text-eixo-dark mb-1">¿Qué día necesitas?</label>
+                              <select value={bookDay} onChange={(e) => setBookDay(e.target.value)} className="w-full px-4 py-2.5 rounded-lg border border-gray-200 text-sm bg-white">
+                                <option value="Lunes">Lunes (Franja Valle)</option>
+                                <option value="Martes">Martes (Franja Valle)</option>
+                                <option value="Miércoles">Miércoles (Franja Valle)</option>
+                                <option value="Jueves">Jueves (Franja Valle)</option>
+                                <option value="Viernes">Viernes (Franja Valle)</option>
+                              </select>
+                            </div>
+                            <div>
+                              <label className="block text-sm font-semibold text-eixo-dark mb-1">¿Cuánto tiempo necesitas?</label>
+                              <select value={duration} onChange={(e) => setDuration(e.target.value)} className="w-full px-4 py-2.5 rounded-lg border border-gray-200 text-sm bg-white">
+                                <option value="1 hora (08:00 - 09:00)">1 hora (08:00 - 09:00)</option>
+                                <option value="2 horas (08:00 - 10:00)">2 horas (08:00 - 10:00)</option>
+                                <option value="3 horas (10:00 - 13:00)">3 horas (10:00 - 13:00)</option>
+                                <option value="4 horas (14:00 - 18:00)">4 horas (14:00 - 18:00)</option>
+                                <option value="2 horas (18:00 - 20:00)">2 horas (18:00 - 20:00)</option>
+                                <option value="2 horas (20:00 - 22:00)">2 horas (20:00 - 22:00)</option>
+                              </select>
+                            </div>
+                          </div>
+                          <label className="flex items-start gap-2.5 text-xs text-eixo-gray-text cursor-pointer">
+                            <input type="checkbox" checked={gdprAccepted} onChange={(e) => setGdprAccepted(e.target.checked)} className="mt-0.5" />
+                            <span>Acepto que el acceso a la API de generación solo estará abierto durante la cita reservada (RGPD).</span>
+                          </label>
+                          {errors.gdpr && <p className="text-xs text-red-700">{errors.gdpr}</p>}
+                          <button type="submit" className="w-full py-3 rounded-lg bg-eixo-green text-eixo-dark hover:bg-eixo-green-dark font-semibold text-base shadow-sm">
+                            Reservar cita de generación
+                          </button>
+                        </form>
+                      )}
+                    </div>
+
+                    <div className="lg:col-span-6 space-y-4">
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-lg font-bold text-eixo-dark">Cola de citas confirmadas esta semana</h3>
+                        <span className="font-mono text-xs text-eixo-blue font-semibold">{bookings.length} ACTIVAS</span>
+                      </div>
+                      {bookings.map((bk) => (
+                        <div key={bk.id} className="bg-white rounded-xl border border-gray-100 p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                          <div>
+                            <div className="flex items-center gap-2 font-mono text-xs text-eixo-blue mb-1">
+                              <span className="w-2 h-2 bg-eixo-green inline-block" />
+                              <span>{bk.id} · {bk.day.toUpperCase()}</span>
+                            </div>
+                            <h4 className="font-bold text-eixo-dark">{bk.courseTitle}</h4>
+                            <p className="text-xs text-eixo-gray-text mt-0.5">
+                              Solicitante: <strong className="text-eixo-dark">{bk.creator}</strong> · {bk.slot}
+                            </p>
+                          </div>
+                          <div className="font-mono text-xs shrink-0 sm:text-right">
+                            <span className="inline-block bg-eixo-green text-eixo-dark font-bold px-2.5 py-1 rounded">{bk.status}</span>
+                            <div className="text-eixo-gray-text mt-1.5">Est. {bk.estimatedWh} Wh</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </section>
+            </main>
+
+            <footer className="bg-eixo-dark text-white border-t border-white/10">
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 flex flex-col md:flex-row justify-between items-center gap-6">
+                <div className="flex items-center gap-4">
+                  <EixoFullLogo dark className="h-16 w-auto" />
+                  <p className="text-xs text-gray-300 max-w-sm">
+                    Eixo AI-Gate · Gobernanza de recursos de IA, control horario de APIs y trazabilidad eléctrica.
+                  </p>
+                </div>
+                <p className="font-mono text-xs text-eixo-green">DESIGN_SYSTEM_2.md // EixoInnova</p>
+              </div>
+            </footer>
+          </div>
+        );
+      }
+
+      const root = ReactDOM.createRoot(document.getElementById('root'));
+      root.render(<App />);
+    </script>
+  </body>
+</html>

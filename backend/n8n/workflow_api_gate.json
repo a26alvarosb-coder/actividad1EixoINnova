@@ -1,0 +1,182 @@
+{
+  "name": "EixoInnova - AI-Gate API Proxy & Schedule Validator (Completo)",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "eixo-ai-gate/v1/infer",
+        "httpMethod": "POST",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "node-webhook-in",
+      "name": "Webhook Gateway Entrada",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || $input.first().json;\nconst dias = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];\nconst now = new Date();\nconst dayShort = body.day || dias[now.getDay()];\nconst hour = Number.isInteger(body.hour) ? body.hour : now.getHours();\nconst category = (body.category || 'informes').toLowerCase();\nconst urgent = body.urgent === true;\nconst urgentReason = (body.urgentReason || '').trim();\nconst bookingToken = (body.bookingToken || '').trim();\nconst requester = (body.requester || 'api-client').trim();\n\nreturn [{\n  json: {\n    dayShort,\n    hour,\n    category,\n    urgent,\n    urgentReason,\n    bookingToken,\n    requester,\n    prompt: body.prompt || 'Petición de inferencia Eixo AI-Gate'\n  }\n}];"
+      },
+      "id": "node-normalize",
+      "name": "Normalizar Contexto Horario",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM schedule_windows WHERE is_active = 1 AND JSON_CONTAINS(days_json, JSON_QUOTE('{{ $json.dayShort }}')) AND ((start_hour <= end_hour AND {{ $json.hour }} >= start_hour AND {{ $json.hour }} < end_hour) OR (start_hour > end_hour AND ({{ $json.hour }} >= start_hour OR {{ $json.hour }} < end_hour)));"
+      },
+      "id": "node-mysql-windows",
+      "name": "Consultar Ventanas Activas (Diurnas y Nocturnas)",
+      "type": "n8n-nodes-base.mySql",
+      "typeVersion": 2.4,
+      "position": [
+        680,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM course_bookings WHERE booking_token = '{{ $('Normalizar Contexto Horario').first().json.bookingToken }}' AND status = 'confirmada' LIMIT 1;"
+      },
+      "id": "node-mysql-booking",
+      "name": "Validar Token Reserva Curso",
+      "type": "n8n-nodes-base.mySql",
+      "typeVersion": 2.4,
+      "position": [
+        680,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Normalizar Contexto Horario').first().json;\nconst windows = $('Consultar Ventanas Activas (Diurnas y Nocturnas)').all().map(i => i.json).filter(w => w.id);\nconst bookings = $('Validar Token Reserva Curso').all().map(i => i.json).filter(b => b.id);\n\nif (ctx.urgent) {\n  if (!ctx.urgentReason) {\n    return [{ json: { allowed: false, httpStatus: 400, decisionMode: 'URGENT_MISSING_REASON', reason: 'El bypass urgente requiere indicar urgentReason.', model: null } }];\n  }\n  return [{ json: { allowed: true, httpStatus: 200, decisionMode: 'URGENT_BYPASS', reason: 'Acceso urgente concedido y auditado: ' + ctx.urgentReason, model: 'eixo-private-70b' } }];\n}\n\nif (ctx.bookingToken) {\n  const bk = bookings[0];\n  if (!bk) {\n    return [{ json: { allowed: false, httpStatus: 403, decisionMode: 'INVALID_BOOKING_TOKEN', reason: 'Token de reserva inválido o expirado.', model: null } }];\n  }\n  const inSlot = bk.day_short === ctx.dayShort && ctx.hour >= bk.start_hour && ctx.hour < bk.end_hour;\n  if (!inSlot) {\n    return [{ json: { allowed: false, httpStatus: 403, decisionMode: 'BOOKING_OUTSIDE_SLOT', reason: `La reserva ${bk.id} solo permite uso el ${bk.day_name} de ${bk.start_hour}:00 a ${bk.end_hour}:00.`, model: null } }];\n  }\n  return [{ json: { allowed: true, httpStatus: 200, decisionMode: 'BOOKING_TOKEN', reason: `Acceso autorizado por cita de curso ${bk.id}.`, model: 'eixo-course-gen-v3' } }];\n}\n\nconst exact = windows.find(w => w.task_category === ctx.category);\nif (exact) {\n  return [{ json: { allowed: true, httpStatus: 200, decisionMode: 'WINDOW_OPEN', reason: `Franja activa: ${exact.title}`, model: exact.assigned_model } }];\n}\n\nconst surplus = windows.find(w => w.task_category === 'sobrante');\nif (surplus) {\n  return [{ json: { allowed: true, httpStatus: 200, decisionMode: 'FREE_POOL_SURPLUS', reason: 'Acceso concedido mediante Pool Libre del Sobrante.', model: surplus.assigned_model } }];\n}\n\nreturn [{ json: { allowed: false, httpStatus: 423, decisionMode: 'OUTSIDE_SCHEDULE_WINDOW', reason: `Bloqueado fuera de franja para '${ctx.category}' (${ctx.dayShort} ${ctx.hour}:00h).`, model: null } }];"
+      },
+      "id": "node-evaluate",
+      "name": "Evaluar Reglas Eixo AI-Gate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        940,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO api_execution_logs (requester, task_category, decision_mode, model_used, is_urgent_bypass, bypass_reason, http_status) VALUES ('{{ $('Normalizar Contexto Horario').first().json.requester }}', '{{ $('Normalizar Contexto Horario').first().json.category }}', '{{ $json.decisionMode }}', '{{ $json.model || \"none\" }}', {{ $('Normalizar Contexto Horario').first().json.urgent ? 1 : 0 }}, '{{ $('Normalizar Contexto Horario').first().json.urgentReason }}', {{ $json.httpStatus }});"
+      },
+      "id": "node-mysql-log",
+      "name": "Registrar Auditoría en MySQL",
+      "type": "n8n-nodes-base.mySql",
+      "typeVersion": 2.4,
+      "position": [
+        1180,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $('Evaluar Reglas Eixo AI-Gate').first().json }}",
+        "options": {
+          "responseCode": "={{ $('Evaluar Reglas Eixo AI-Gate').first().json.httpStatus }}"
+        }
+      },
+      "id": "node-respond",
+      "name": "Responder al Gateway / Cliente",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1420,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook Gateway Entrada": {
+      "main": [
+        [
+          {
+            "node": "Normalizar Contexto Horario",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar Contexto Horario": {
+      "main": [
+        [
+          {
+            "node": "Consultar Ventanas Activas (Diurnas y Nocturnas)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Validar Token Reserva Curso",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar Ventanas Activas (Diurnas y Nocturnas)": {
+      "main": [
+        [
+          {
+            "node": "Evaluar Reglas Eixo AI-Gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar Token Reserva Curso": {
+      "main": [
+        [
+          {
+            "node": "Evaluar Reglas Eixo AI-Gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluar Reglas Eixo AI-Gate": {
+      "main": [
+        [
+          {
+            "node": "Registrar Auditoría en MySQL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar Auditoría en MySQL": {
+      "main": [
+        [
+          {
+            "node": "Responder al Gateway / Cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Europe/Madrid"
+  }
+}

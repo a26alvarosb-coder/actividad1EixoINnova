@@ -1,0 +1,548 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Eixo AI-Gate — Gobernanza Real de Recursos de IA | EixoInnova</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              'eixo-blue': { DEFAULT: '#0b548d', dark: '#094475' },
+              'eixo-green': { DEFAULT: '#89bd24', dark: '#6f9a1d' },
+              'eixo-gray-light': '#f4f6f9',
+              'eixo-gray-text': '#4a5568',
+              'eixo-dark': '#1a202c',
+            },
+            fontFamily: {
+              sans: ['Inter', 'system-ui', 'sans-serif'],
+              mono: ['"JetBrains Mono"', 'monospace'],
+            },
+          },
+        },
+      };
+    </script>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  </head>
+  <body class="bg-white text-eixo-dark antialiased">
+    <div id="root"></div>
+
+    <script type="text/babel">
+      const { useState, useEffect, useCallback } = React;
+      const API_BASE = window.location.protocol.startsWith('http') && window.location.port === '3001'
+        ? ''
+        : 'http://localhost:3001';
+      const DAYS_OF_WEEK = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+
+      function isHourInWindow(hour, startHour, endHour) {
+        if (startHour === endHour) return true;
+        if (startHour < endHour) return hour >= startHour && hour < endHour;
+        return hour >= startHour || hour < endHour;
+      }
+
+      function App() {
+        const [apiOnline, setApiOnline] = useState(false);
+        const [stateData, setStateData] = useState(null);
+        const [configData, setConfigData] = useState(null);
+        const [selectedDay, setSelectedDay] = useState('Lun');
+        const [simulatedHour, setSimulatedHour] = useState(10);
+
+        const [newTitle, setNewTitle] = useState('');
+        const [newCategory, setNewCategory] = useState('cursos');
+        const [newStart, setNewStart] = useState(20);
+        const [newEnd, setNewEnd] = useState(23);
+        const [scheduleFeedback, setScheduleFeedback] = useState(null);
+
+        const [reqRequester, setReqRequester] = useState('Mónica (Dirección)');
+        const [reqCategory, setReqCategory] = useState('informes');
+        const [reqPrompt, setReqPrompt] = useState('Generar acta de reunión y acuerdos principales');
+        const [reqUrgent, setReqUrgent] = useState(false);
+        const [reqUrgentReason, setReqUrgentReason] = useState('');
+        const [reqBookingToken, setReqBookingToken] = useState('');
+        const [gatewayResponse, setGatewayResponse] = useState(null);
+        const [sendingInfer, setSendingInfer] = useState(false);
+
+        const [creator, setCreator] = useState('');
+        const [courseTitle, setCourseTitle] = useState('');
+        const [bookDay, setBookDay] = useState('Jueves');
+        const [duration, setDuration] = useState('2 horas (08:00 - 10:00)');
+        const [gdprAccepted, setGdprAccepted] = useState(false);
+        const [bookingFeedback, setBookingFeedback] = useState(null);
+
+        const [benchPrompt, setBenchPrompt] = useState('Resumir informe técnico en 5 puntos clave y riesgos.');
+        const [runningBench, setRunningBench] = useState(false);
+        const [configSavedMsg, setConfigSavedMsg] = useState('');
+
+        const fetchAll = useCallback(async () => {
+          try {
+            const [stRes, cfgRes] = await Promise.all([
+              fetch(`${API_BASE}/api/v1/state`),
+              fetch(`${API_BASE}/api/v1/config`),
+            ]);
+            if (!stRes.ok) throw new Error('API offline');
+            setStateData(await stRes.json());
+            setConfigData(await cfgRes.json());
+            setApiOnline(true);
+          } catch {
+            setApiOnline(false);
+          }
+        }, []);
+
+        useEffect(() => {
+          fetchAll();
+        }, [fetchAll]);
+
+        const handleCreateSchedule = async (e) => {
+          e.preventDefault();
+          setScheduleFeedback(null);
+          const res = await fetch(`${API_BASE}/api/v1/schedules`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              title: newTitle,
+              category: newCategory,
+              days: [selectedDay],
+              startHour: Number(newStart),
+              endHour: Number(newEnd),
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            setScheduleFeedback({ ok: false, text: data.error });
+            return;
+          }
+          setNewTitle('');
+          setScheduleFeedback({ ok: true, text: 'Franja guardada en el servidor.' });
+          fetchAll();
+        };
+
+        const handleDeleteSchedule = async (id) => {
+          await fetch(`${API_BASE}/api/v1/schedules/${id}`, { method: 'DELETE' });
+          fetchAll();
+        };
+
+        const handleRealInfer = async (e) => {
+          e.preventDefault();
+          setSendingInfer(true);
+          try {
+            const res = await fetch(`${API_BASE}/api/v1/gateway/infer`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                ...(reqBookingToken ? { 'X-Booking-Token': reqBookingToken } : {}),
+              },
+              body: JSON.stringify({
+                day: selectedDay,
+                hour: Number(simulatedHour),
+                category: reqCategory,
+                requester: reqRequester,
+                prompt: reqPrompt,
+                urgent: reqUrgent,
+                urgentReason: reqUrgentReason,
+              }),
+            });
+            setGatewayResponse(await res.json());
+            await fetchAll();
+          } finally {
+            setSendingInfer(false);
+          }
+        };
+
+        const handleBookingSubmit = async (e) => {
+          e.preventDefault();
+          setBookingFeedback(null);
+          if (!gdprAccepted) {
+            setBookingFeedback({ ok: false, text: 'Debes aceptar la política de privacidad y gobernanza RGPD.' });
+            return;
+          }
+          const res = await fetch(`${API_BASE}/api/v1/bookings`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ creator, courseTitle, day: bookDay, slot: duration }),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            setBookingFeedback({ ok: false, text: data.error });
+            return;
+          }
+          setCreator('');
+          setCourseTitle('');
+          setGdprAccepted(false);
+          setReqBookingToken(data.booking.bookingToken);
+          setBookingFeedback({
+            ok: true,
+            text: `Cita confirmada (${data.booking.id}). Token: ${data.booking.bookingToken}`,
+          });
+          fetchAll();
+        };
+
+        const handleRunBenchmark = async () => {
+          setRunningBench(true);
+          try {
+            await fetch(`${API_BASE}/api/v1/benchmarks/run`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                category: 'informes',
+                prompt: benchPrompt,
+                models: ['claude-sonnet-external', 'eixo-private-70b', 'eixo-lite-8b'],
+              }),
+            });
+            await fetchAll();
+          } finally {
+            setRunningBench(false);
+          }
+        };
+
+        const handlePollPlugs = async () => {
+          await fetch(`${API_BASE}/api/v1/plugs/poll`, { method: 'POST' });
+          fetchAll();
+        };
+
+        const handleSaveConfig = async (e) => {
+          e.preventDefault();
+          const res = await fetch(`${API_BASE}/api/v1/config`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(configData),
+          });
+          if (res.ok) {
+            setConfigSavedMsg('Guardado en backend/config/models.config.json');
+            setTimeout(() => setConfigSavedMsg(''), 3000);
+            fetchAll();
+          }
+        };
+
+        const metrics = stateData?.metrics || {
+          avgEnergySavingsPct: 0,
+          avgCostSavingsPct: 0,
+          rgpdInternalPct: 100,
+          totalRequests: 0,
+          totalEnergyWh: 0,
+          plugsSummary: [],
+        };
+
+        return (
+          <div className="min-h-screen flex flex-col bg-white text-eixo-dark">
+            <header className="sticky top-0 z-40 bg-white border-b border-gray-100">
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <img src="/logo_eixo_icon_2.svg" alt="EixoInnova" className="h-9 w-9" />
+                  <div>
+                    <span className="text-xl font-extrabold tracking-tight">
+                      <span className="text-eixo-blue">Eixo</span>
+                      <span className="text-eixo-green-dark">Innova</span>
+                    </span>
+                    <span className="block font-mono text-[10px] uppercase tracking-[0.18em] text-eixo-gray-text">
+                      AI-GATE // API REAL CONECTADA
+                    </span>
+                  </div>
+                </div>
+                <span className={`px-3 py-1.5 rounded-full font-mono text-xs font-bold ${apiOnline ? 'bg-eixo-green text-eixo-dark' : 'bg-red-100 text-red-800'}`}>
+                  {apiOnline ? '● API ONLINE (:3001)' : '● ARRANCAR SERVER.PY'}
+                </span>
+              </div>
+            </header>
+
+            <main className="flex-1">
+              <section className="py-12 bg-eixo-gray-light border-b border-gray-200/70">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                  <div className="lg:col-span-7">
+                    <h1 className="text-4xl font-extrabold tracking-tight">
+                      Gobernanza real de <span className="text-eixo-blue">franjas, urgencias, reservas y consumo</span>.
+                    </h1>
+                    <p className="mt-3 text-sm text-eixo-gray-text">
+                      Métricas calculadas en tiempo real desde <code className="font-mono text-eixo-blue">backend/data/db.json</code> y{' '}
+                      <code className="font-mono text-eixo-blue">backend/config/models.config.json</code>.
+                    </p>
+                  </div>
+                  <div className="lg:col-span-5 bg-white rounded-2xl border border-gray-200 p-5 grid grid-cols-2 gap-4">
+                    <div className="bg-eixo-gray-light rounded-xl p-4">
+                      <div className="font-mono text-2xl font-bold text-eixo-blue">{metrics.avgEnergySavingsPct}%</div>
+                      <div className="text-xs font-semibold mt-1">Ahorro Wh medido</div>
+                      <div className="font-mono text-[11px] text-eixo-gray-text">{metrics.totalRequests} peticiones</div>
+                    </div>
+                    <div className="bg-eixo-gray-light rounded-xl p-4">
+                      <div className="font-mono text-2xl font-bold text-eixo-blue">{metrics.rgpdInternalPct}%</div>
+                      <div className="text-xs font-semibold mt-1">Actas en API propia</div>
+                      <div className="font-mono text-[11px] text-eixo-gray-text">{metrics.totalEnergyWh} Wh</div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <section className="py-12 bg-white">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
+                  <div className="lg:col-span-7 bg-eixo-gray-light rounded-2xl p-6">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                      <h2 className="text-lg font-bold">Franjas Horarias ({selectedDay})</h2>
+                      <div className="flex gap-1">
+                        {DAYS_OF_WEEK.map((d) => (
+                          <button
+                            key={d}
+                            type="button"
+                            onClick={() => setSelectedDay(d)}
+                            className={`px-2.5 py-1 rounded font-mono text-xs font-semibold ${
+                              selectedDay === d ? 'bg-eixo-blue text-white' : 'bg-white text-eixo-gray-text'
+                            }`}
+                          >
+                            {d}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="space-y-2.5">
+                      {(stateData?.schedules || []).map((win) => {
+                        const open = win.days.includes(selectedDay) && isHourInWindow(simulatedHour, win.startHour, win.endHour);
+                        return (
+                          <div key={win.id} className={`bg-white rounded-xl p-4 border ${open ? 'border-eixo-green ring-2 ring-eixo-green/30' : 'border-gray-100'}`}>
+                            <div className="flex items-start justify-between gap-3">
+                              <div>
+                                <div className="flex items-center gap-2 font-mono text-xs">
+                                  <span className="px-2 py-0.5 rounded bg-eixo-blue text-white font-semibold">{win.category}</span>
+                                  <span className="font-bold text-eixo-blue">
+                                    {String(win.startHour).padStart(2, '0')}:00 — {String(win.endHour).padStart(2, '0')}:00
+                                  </span>
+                                  {open && <span className="text-eixo-green-dark font-bold">● ABIERTA</span>}
+                                </div>
+                                <h3 className="font-bold text-sm mt-1">{win.title}</h3>
+                                <p className="text-xs text-eixo-gray-text">{win.description}</p>
+                              </div>
+                              <div className="text-right font-mono text-xs">
+                                <div>{win.model}</div>
+                                <button type="button" onClick={() => handleDeleteSchedule(win.id)} className="mt-1 text-red-600 hover:underline text-[11px]">
+                                  Eliminar
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <form onSubmit={handleCreateSchedule} className="mt-4 bg-white rounded-xl p-4 border border-gray-200">
+                      <div className="font-mono text-xs font-bold text-eixo-blue uppercase mb-2">+ Nueva franja</div>
+                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                        <input type="text" required value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="Título franja" className="px-3 py-2 text-xs rounded border border-gray-200" />
+                        <select value={newCategory} onChange={(e) => setNewCategory(e.target.value)} className="px-2 py-2 text-xs rounded border border-gray-200 bg-white">
+                          <option value="cursos">cursos</option>
+                          <option value="informes">informes</option>
+                          <option value="desarrollo">desarrollo</option>
+                          <option value="sobrante">sobrante</option>
+                        </select>
+                        <div className="flex items-center gap-1">
+                          <input type="number" min="0" max="23" value={newStart} onChange={(e) => setNewStart(e.target.value)} className="w-full px-2 py-2 font-mono text-xs rounded border border-gray-200" />
+                          <span className="text-xs">a</span>
+                          <input type="number" min="0" max="23" value={newEnd} onChange={(e) => setNewEnd(e.target.value)} className="w-full px-2 py-2 font-mono text-xs rounded border border-gray-200" />
+                        </div>
+                        <button type="submit" className="px-3 py-2 rounded bg-eixo-blue text-white text-xs font-semibold">Guardar</button>
+                      </div>
+                      {scheduleFeedback && (
+                        <p className={`mt-2 font-mono text-xs ${scheduleFeedback.ok ? 'text-eixo-blue' : 'text-red-600'}`}>{scheduleFeedback.text}</p>
+                      )}
+                    </form>
+                  </div>
+
+                  <div className="lg:col-span-5 bg-eixo-dark text-white rounded-2xl p-6">
+                    <div className="flex items-center justify-between pb-3 border-b border-white/10 font-mono text-xs">
+                      <span className="text-eixo-green font-bold">POST /api/v1/gateway/infer</span>
+                      <span>{selectedDay} · {String(simulatedHour).padStart(2, '0')}:00h</span>
+                    </div>
+
+                    <form onSubmit={handleRealInfer} className="mt-4 space-y-3 text-sm">
+                      <div>
+                        <div className="flex justify-between text-xs mb-1">
+                          <span>Hora</span>
+                          <span className="font-mono text-eixo-green font-bold">{String(simulatedHour).padStart(2, '0')}:00</span>
+                        </div>
+                        <input type="range" min="0" max="23" value={simulatedHour} onChange={(e) => setSimulatedHour(Number(e.target.value))} className="w-full accent-eixo-green" />
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <input type="text" value={reqRequester} onChange={(e) => setReqRequester(e.target.value)} className="px-3 py-2 rounded bg-white/10 border border-white/15 text-xs text-white" />
+                        <select value={reqCategory} onChange={(e) => setReqCategory(e.target.value)} className="px-3 py-2 rounded bg-white/10 border border-white/15 text-xs text-white">
+                          <option value="informes" className="text-eixo-dark">Informes / Actas</option>
+                          <option value="cursos" className="text-eixo-dark">Producción Cursos</option>
+                          <option value="desarrollo" className="text-eixo-dark">Desarrollo</option>
+                        </select>
+                      </div>
+
+                      <input type="text" value={reqBookingToken} onChange={(e) => setReqBookingToken(e.target.value)} placeholder="Token reserva curso (opcional)" className="w-full px-3 py-2 rounded bg-white/10 border border-white/15 font-mono text-xs text-white" />
+                      <input type="text" value={reqPrompt} onChange={(e) => setReqPrompt(e.target.value)} className="w-full px-3 py-2 rounded bg-white/10 border border-white/15 text-xs text-white" />
+
+                      <div className="p-3 rounded-lg bg-white/5 border border-white/10 space-y-2">
+                        <label className="flex items-center gap-2 text-xs font-semibold text-eixo-green cursor-pointer">
+                          <input type="checkbox" checked={reqUrgent} onChange={(e) => setReqUrgent(e.target.checked)} />
+                          Bypass urgente para esta petición (requiere motivo)
+                        </label>
+                        {reqUrgent && (
+                          <input type="text" value={reqUrgentReason} onChange={(e) => setReqUrgentReason(e.target.value)} placeholder="Motivo obligatorio de urgencia" className="w-full px-3 py-2 rounded bg-white/10 border border-eixo-green/50 text-xs text-white" />
+                        )}
+                      </div>
+
+                      <button type="submit" disabled={sendingInfer} className="w-full py-2.5 rounded-lg bg-eixo-green text-eixo-dark font-bold text-sm">
+                        {sendingInfer ? 'Enviando...' : 'Ejecutar petición en API Gate'}
+                      </button>
+                    </form>
+
+                    {gatewayResponse && (
+                      <div className={`mt-4 p-4 rounded-xl border text-xs ${gatewayResponse.allowed ? 'bg-eixo-green/15 border-eixo-green/50' : 'bg-red-500/15 border-red-400/50'}`}>
+                        <div className={`font-mono font-bold ${gatewayResponse.allowed ? 'text-eixo-green' : 'text-red-300'}`}>{gatewayResponse.code}</div>
+                        <p className="mt-1 text-gray-100">{gatewayResponse.reason}</p>
+                        {gatewayResponse.output && <p className="mt-2 font-mono text-[11px] bg-black/30 p-2 rounded text-gray-200">{gatewayResponse.output}</p>}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </section>
+
+              <section className="py-12 bg-eixo-gray-light">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-xl font-bold">Enchufes Inteligentes y Benchmark Multimodelo</h2>
+                    <div className="flex gap-2">
+                      <button type="button" onClick={handlePollPlugs} className="px-4 py-2 rounded-lg bg-eixo-blue text-white text-xs font-semibold">Capturar enchufes</button>
+                      <button type="button" onClick={handleRunBenchmark} disabled={runningBench} className="px-4 py-2 rounded-lg bg-eixo-green text-eixo-dark text-xs font-bold">
+                        {runningBench ? 'Ejecutando...' : 'Ejecutar benchmark real'}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    {metrics.plugsSummary.map((p) => (
+                      <div key={p.id} className="bg-white rounded-xl p-4 border border-gray-200">
+                        <div className="font-mono text-xs text-eixo-blue font-bold">{p.id} · {p.readingsCount} lecturas</div>
+                        <div className="font-bold text-sm mt-1">{p.name}</div>
+                        <div className="mt-2 font-mono text-xs text-eixo-gray-text">Actual: {p.currentWatts}W · Acum: {p.measuredWh} Wh</div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {stateData?.benchmarks?.[0] && (
+                    <div className="bg-white rounded-xl p-5 border border-gray-200 overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="border-b border-gray-200 font-mono uppercase text-eixo-gray-text">
+                          <tr>
+                            <th className="py-2">Modelo</th>
+                            <th className="py-2">Latencia</th>
+                            <th className="py-2">Energía</th>
+                            <th className="py-2">Coste</th>
+                            <th className="py-2">Ahorro Wh</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-100 font-mono">
+                          {stateData.benchmarks[0].results.map((r) => (
+                            <tr key={r.modelKey}>
+                              <td className="py-2.5 font-sans font-semibold">{r.label}</td>
+                              <td className="py-2.5">{r.latencyMs} ms</td>
+                              <td className="py-2.5">{r.energyWh} Wh</td>
+                              <td className="py-2.5">{r.costEur.toFixed(5)} €</td>
+                              <td className="py-2.5 font-bold text-eixo-green-dark">{r.energySavingsPct > 0 ? `-${r.energySavingsPct}%` : 'Base'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </section>
+
+              <section className="py-12 bg-white">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
+                  <div className="lg:col-span-6 bg-eixo-gray-light rounded-2xl p-6">
+                    <h2 className="text-lg font-bold mb-3">Reservar Cita de Curso (08:00 - 22:00)</h2>
+                    <form onSubmit={handleBookingSubmit} className="space-y-3 text-sm">
+                      <input type="text" required value={creator} onChange={(e) => setCreator(e.target.value)} placeholder="Autor / Docente" className="w-full px-3 py-2 rounded border border-gray-200 bg-white" />
+                      <input type="text" required value={courseTitle} onChange={(e) => setCourseTitle(e.target.value)} placeholder="Título del curso" className="w-full px-3 py-2 rounded border border-gray-200 bg-white" />
+                      <div className="grid grid-cols-2 gap-2">
+                        <select value={bookDay} onChange={(e) => setBookDay(e.target.value)} className="px-3 py-2 rounded border border-gray-200 bg-white">
+                          <option value="Lunes">Lunes</option>
+                          <option value="Martes">Martes</option>
+                          <option value="Miércoles">Miércoles</option>
+                          <option value="Jueves">Jueves</option>
+                          <option value="Viernes">Viernes</option>
+                        </select>
+                        <select value={duration} onChange={(e) => setDuration(e.target.value)} className="px-3 py-2 rounded border border-gray-200 bg-white">
+                          <option value="2 horas (08:00 - 10:00)">2 horas (08:00 - 10:00)</option>
+                          <option value="2 horas (18:00 - 20:00)">2 horas (18:00 - 20:00)</option>
+                          <option value="2 horas (20:00 - 22:00)">2 horas (20:00 - 22:00)</option>
+                        </select>
+                      </div>
+                      <label className="flex items-center gap-2 text-xs">
+                        <input type="checkbox" checked={gdprAccepted} onChange={(e) => setGdprAccepted(e.target.checked)} />
+                        Acepto la gobernanza horaria y política RGPD.
+                      </label>
+                      {bookingFeedback && <p className="font-mono text-xs text-eixo-blue">{bookingFeedback.text}</p>}
+                      <button type="submit" className="w-full py-2.5 rounded-lg bg-eixo-green text-eixo-dark font-bold">Reservar cita</button>
+                    </form>
+                  </div>
+
+                  <div className="lg:col-span-6 space-y-2.5">
+                    <h3 className="text-lg font-bold">Reservas Confirmadas</h3>
+                    {(stateData?.bookings || []).map((bk) => (
+                      <div key={bk.id} className="bg-eixo-gray-light rounded-xl p-4 flex items-center justify-between">
+                        <div>
+                          <div className="font-mono text-xs font-bold text-eixo-blue">{bk.id} · {bk.day} · {bk.slot}</div>
+                          <div className="font-bold text-sm">{bk.courseTitle}</div>
+                          <div className="font-mono text-xs text-eixo-gray-text">{bk.bookingToken}</div>
+                        </div>
+                        <button type="button" onClick={() => setReqBookingToken(bk.bookingToken)} className="px-3 py-1.5 rounded bg-eixo-blue text-white font-mono text-xs">
+                          Usar token
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </section>
+
+              {configData && (
+                <section className="py-12 bg-eixo-gray-light">
+                  <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                    <h2 className="text-lg font-bold mb-3">Endpoints y Modelos (models.config.json)</h2>
+                    <form onSubmit={handleSaveConfig} className="bg-white rounded-2xl p-5 border border-gray-200 space-y-3">
+                      {Object.entries(configData.models).map(([k, m]) => (
+                        <div key={k} className="grid grid-cols-1 md:grid-cols-12 gap-2 items-center">
+                          <div className="md:col-span-3 font-mono text-xs font-bold text-eixo-blue">{k}</div>
+                          <input
+                            type="text"
+                            value={m.endpoint}
+                            onChange={(e) =>
+                              setConfigData({ ...configData, models: { ...configData.models, [k]: { ...m, endpoint: e.target.value } } })
+                            }
+                            className="md:col-span-5 px-3 py-1.5 font-mono text-xs rounded border border-gray-200"
+                          />
+                          <input
+                            type="text"
+                            value={m.upstreamModel}
+                            onChange={(e) =>
+                              setConfigData({ ...configData, models: { ...configData.models, [k]: { ...m, upstreamModel: e.target.value } } })
+                            }
+                            className="md:col-span-4 px-3 py-1.5 font-mono text-xs rounded border border-gray-200"
+                          />
+                        </div>
+                      ))}
+                      <div className="flex items-center justify-between pt-2">
+                        <span className="font-mono text-xs text-eixo-green-dark font-bold">{configSavedMsg}</span>
+                        <button type="submit" className="px-4 py-2 rounded-lg bg-eixo-blue text-white text-xs font-bold">Guardar configuración</button>
+                      </div>
+                    </form>
+                  </div>
+                </section>
+              )}
+            </main>
+          </div>
+        );
+      }
+
+      ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+    </script>
+  </body>
+</html>

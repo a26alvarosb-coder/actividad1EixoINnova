@@ -1,0 +1,192 @@
+{
+  "schedules": [
+    {
+      "id": "win-01",
+      "title": "Producción de Cursos IA (Valle Nocturno)",
+      "category": "cursos",
+      "days": [
+        "Lun",
+        "Mar",
+        "Mié",
+        "Jue",
+        "Vie"
+      ],
+      "startHour": 22,
+      "endHour": 6,
+      "model": "eixo-course-gen-v3",
+      "endpoint": "/api/v1/gateway/courses",
+      "powerWatts": 420,
+      "maxTokensPerMin": 120000,
+      "isActive": true,
+      "description": "Generación asíncrona de temarios, guiones y evaluaciones en horario valle eléctrico (cruza medianoche)."
+    },
+    {
+      "id": "win-02",
+      "title": "Informes y Actas Internas (Mónica / Dirección)",
+      "category": "informes",
+      "days": [
+        "Lun",
+        "Mar",
+        "Mié",
+        "Jue",
+        "Vie"
+      ],
+      "startHour": 9,
+      "endHour": 13,
+      "model": "eixo-private-70b",
+      "endpoint": "/api/v1/gateway/internal-docs",
+      "powerWatts": 310,
+      "maxTokensPerMin": 60000,
+      "isActive": true,
+      "description": "API privada on-premise para Mónica y dirección. Sustituye Claude externo con aislamiento RGPD."
+    },
+    {
+      "id": "win-03",
+      "title": "Desarrollo & Refactoring",
+      "category": "desarrollo",
+      "days": [
+        "Mar",
+        "Jue"
+      ],
+      "startHour": 15,
+      "endHour": 19,
+      "model": "eixo-coder-32b",
+      "endpoint": "/api/v1/gateway/dev-assist",
+      "powerWatts": 380,
+      "maxTokensPerMin": 90000,
+      "isActive": true,
+      "description": "Asistencia de arquitectura, tests y revisión de código en días dedicados."
+    },
+    {
+      "id": "win-04",
+      "title": "Pool Libre (Uso Libre del Sobrante)",
+      "category": "sobrante",
+      "days": [
+        "Lun",
+        "Mar",
+        "Mié",
+        "Jue",
+        "Vie",
+        "Sáb",
+        "Dom"
+      ],
+      "startHour": 13,
+      "endHour": 15,
+      "model": "eixo-lite-8b",
+      "endpoint": "/api/v1/gateway/free-pool",
+      "powerWatts": 140,
+      "maxTokensPerMin": 45000,
+      "isActive": true,
+      "description": "Capacidad no reservada abierta bajo demanda como uso libre del tiempo sobrante."
+    }
+  ],
+  "bookings": [
+    {
+      "id": "bk-101",
+      "creator": "Laura Méndez",
+      "courseTitle": "Automatización Industrial con PLC",
+      "day": "Lunes",
+      "dayShort": "Lun",
+      "startHour": 8,
+      "endHour": 10,
+      "slot": "2 horas (08:00 - 10:00)",
+      "bookingToken": "eixo-bk-laura-101",
+      "estimatedWh": 840,
+      "status": "Confirmada",
+      "createdAt": "2026-12-07T09:00:00Z"
+    },
+    {
+      "id": "bk-102",
+      "creator": "Carlos Vázquez",
+      "courseTitle": "Ciberseguridad para Pymes",
+      "day": "Miércoles",
+      "dayShort": "Mié",
+      "startHour": 18,
+      "endHour": 20,
+      "slot": "2 horas (18:00 - 20:00)",
+      "bookingToken": "eixo-bk-carlos-102",
+      "estimatedWh": 840,
+      "status": "Confirmada",
+      "createdAt": "2026-12-07T10:30:00Z"
+    }
+  ],
+  "logs": [
+    {
+      "id": "log-1",
+      "timestamp": "2026-12-09T09:15:00Z",
+      "requester": "Mónica (Dirección)",
+      "category": "informes",
+      "decisionMode": "WINDOW_OPEN",
+      "modelUsed": "eixo-private-70b",
+      "endpointUsed": "http://localhost:11434/v1/chat/completions",
+      "isUrgentBypass": false,
+      "bypassReason": null,
+      "bookingId": null,
+      "httpStatus": 200,
+      "latencyMs": 612,
+      "tokensConsumed": 1450,
+      "plugId": "plug-gpu-01",
+      "energyWh": 0.0527,
+      "costEur": 0.000591,
+      "promptPreview": "Acta reunión seguimiento sprint diciembre"
+    }
+  ],
+  "plugReadings": [
+    {
+      "id": "rd-1",
+      "timestamp": "2026-12-09T09:15:00Z",
+      "plugId": "plug-gpu-01",
+      "plugName": "Enchufe Nodo Inferencia #01",
+      "linkedCategory": "informes",
+      "powerWatts": 312,
+      "energyWh": 0.0527,
+      "costEur": 1.1e-05,
+      "sourceMode": "telemetry_bridge",
+      "logId": "log-1"
+    }
+  ],
+  "benchmarks": [
+    {
+      "id": "bench-seed-1",
+      "runAt": "2026-12-09T08:00:00Z",
+      "taskCategory": "informes",
+      "taskPrompt": "Resumir acta de comité técnico en 5 acuerdos accionables y riesgos.",
+      "baselineModel": "claude-sonnet-external",
+      "results": [
+        {
+          "modelKey": "claude-sonnet-external",
+          "label": "Claude Sonnet (Referencia Externa)",
+          "latencyMs": 1180,
+          "tokens": 1320,
+          "energyWh": 0.1475,
+          "costEur": 0.01188,
+          "qualityScore": 95,
+          "energySavingsPct": 0.0,
+          "costSavingsPct": 0.0
+        },
+        {
+          "modelKey": "eixo-private-70b",
+          "label": "Eixo-Private-70B (API Propia RGPD)",
+          "latencyMs": 635,
+          "tokens": 1290,
+          "energyWh": 0.0547,
+          "costEur": 0.000516,
+          "qualityScore": 96,
+          "energySavingsPct": 62.9,
+          "costSavingsPct": 95.7
+        },
+        {
+          "modelKey": "eixo-lite-8b",
+          "label": "Eixo-Lite-8B-Quantized (Pool Sobrante)",
+          "latencyMs": 215,
+          "tokens": 1240,
+          "energyWh": 0.0084,
+          "costEur": 0.000124,
+          "qualityScore": 87,
+          "energySavingsPct": 94.3,
+          "costSavingsPct": 99.0
+        }
+      ]
+    }
+  ]
+}
